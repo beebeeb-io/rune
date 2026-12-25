@@ -124,6 +124,8 @@ pub(crate) struct TimerFrame {
     /// taking a drawable. A window event, or any wake but the display tick, says otherwise. It
     /// outlives `drawn`: a draw that returns before its decision leaves the frame for a later one.
     quiet: bool,
+    /// A window event, or any wake but the display tick, came since the last draw decision.
+    stirred: bool,
 }
 
 impl TimerFrame {
@@ -141,7 +143,10 @@ impl TimerFrame {
     pub(crate) fn drawn(&mut self) { self.owed = None; }
 
     /// Something other than a timer asked for a frame: the one that follows draws in full.
-    pub(crate) fn no_longer_quiet(&mut self) { self.quiet = false; }
+    pub(crate) fn no_longer_quiet(&mut self) {
+        self.quiet = false;
+        self.stirred = true;
+    }
 
     /// Only a timer asked for the frame that is next to draw.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -149,6 +154,10 @@ impl TimerFrame {
 
     /// The frame reaches its draw decision: whether only a timer asked for it.
     pub(crate) fn take_quiet(&mut self) -> bool { std::mem::take(&mut self.quiet) }
+
+    /// Whether something other than a timer or a steady run asked for the frame that is next to draw.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub(crate) fn take_stirred(&mut self) -> bool { std::mem::take(&mut self.stirred) }
 
     /// Whether the frame asked for is still outstanding after the stall bound.
     pub(crate) fn stalled(&self, now: Instant) -> bool {

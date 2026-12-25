@@ -153,6 +153,8 @@ impl<S: 'static> Host<S> {
         if self.frame_reports.wanted() { self.frame_reports.set_refresh(display_hz(l)); }
         // Only a timer woke the resting window: build the frame first, and take no drawable
         // when it draws what's on screen.
+        #[cfg(target_os = "windows")]
+        let stirred = l.timer_frame.take_stirred();
         let quiet = l.timer_frame.take_quiet() && !hidden && !live_resize && l.presented.is_some() && self.comp.is_none()
             && self.trace.is_none() && self.args.trace.is_none() && self.rt.live_visible()
             && self.rt.window_frame.is_none() && self.frame_move.is_none();
@@ -372,7 +374,9 @@ impl<S: 'static> Host<S> {
         #[cfg(target_os = "windows")]
         {
             // A frame the run alone asked for changes nothing unless it draws something new.
-            let changed = !l.steady.held_frame() || (self.comp.is_none() && !l.presented.as_ref().is_some_and(|p| p.same(rt, &l.config)));
+            // A frame a timer alone asked for (`built`) starts no run: a clock that ticks every second would keep the run going for ever.
+            let changed = built.is_none()
+                && (!l.steady.held_frame() || (stirred && self.comp.is_none() && !l.presented.as_ref().is_some_and(|p| p.same(rt, &l.config))));
             let event = if hidden { SteadyEvent::Ends } else { SteadyEvent::Drew { changed, focused: rt.has_window_focus(), now } };
             l.steady = l.steady.step(event).0;
         }
